@@ -17,25 +17,24 @@ is ``"fresh_snapshot"`` — but the dataclass keeps the same
 discriminated shape as ``GpFetchResult`` for symmetry, in case
 Celestrak introduces freshness gating on SATCAT in the future.
 
-Endpoint choice:
+Endpoint choice (ADR-013):
 
-    The SATCAT data is available at three URLs:
+    Per ADR-013, this ingester uses the static bulk-download URL:
 
-        1.  https://celestrak.org/pub/satcat.csv (the static file)
-        2.  https://celestrak.org/satcat/records.php?FORMAT=CSV
-            (the query API)
-        3.  https://celestrak.org/satcat/satcat.txt (legacy fixed-
-            column format)
+        https://celestrak.org/pub/satcat.csv
 
-    We use option 2 (the query API) because it shares the same
-    operational discipline as the GP query API and may apply the
-    same rate-limiting policy in the future. Option 1 is the
-    fastest path but bypasses the documented stewardship contract.
-    Option 3 is deprecated.
+    ADR-011 originally specified the query API
+    (``/satcat/records.php?FORMAT=CSV``) for symmetry with the GP
+    ingester. End-to-end testing on 2026-05-13 showed that the
+    query API returns an empty body when called without narrowing
+    filters (NORAD ID, name, etc.); it is designed for narrow
+    lookups, not bulk download. The static file is the canonical
+    route Celestrak documents for full-catalog fetches.
 
 References:
     -   ADR-010: v0.5.0 scope.
     -   ADR-011: Celestrak two-endpoint split.
+    -   ADR-013: SATCAT endpoint correction.
     -   https://celestrak.org/satcat/satcat-format.php
 """
 
@@ -69,16 +68,17 @@ __all__ = [
 # Module-level constants                                                       #
 # --------------------------------------------------------------------------- #
 
-# SATCAT query API endpoint. CSV format per ADR-011 (Celestrak's
-# preferred internal format and ~3x smaller than JSON).
-SATCAT_ENDPOINT_URL: Final[str] = "https://celestrak.org/satcat/records.php"
+# SATCAT static file endpoint. ADR-013 corrects ADR-011's choice
+# of the query API: the query endpoint at /satcat/records.php only
+# returns data for narrow lookups (by NORAD ID, name, etc.); calling
+# it without filters returns an empty body. The static file URL is
+# the canonical bulk-download route documented by Celestrak.
+SATCAT_ENDPOINT_URL: Final[str] = "https://celestrak.org/pub/satcat.csv"
 
-# Query parameters: full catalog in CSV format. SATCAT's query API
-# accepts narrower filters (CATNR, INTDES, NAME, GROUP) but we want
-# the whole catalog for canonical construction.
-_SATCAT_QUERY_PARAMS: Final[dict[str, str]] = {
-    "FORMAT": "CSV",
-}
+# The static file is already CSV; no query parameters are accepted
+# by this endpoint. Kept as an empty dict for symmetry with the GP
+# ingester (which uses {"GROUP": "active", "FORMAT": "csv"}).
+_SATCAT_QUERY_PARAMS: Final[dict[str, str]] = {}
 
 # Module logger.
 _log = structlog.get_logger(__name__)

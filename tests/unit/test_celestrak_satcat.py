@@ -39,12 +39,14 @@ _HEADER: str = (
 
 # First row of the real 2026-04-25 catalog: SPUTNIK-1's rocket body.
 _ROW_SPUTNIK_RB: str = (
-    "SL-1 R/B,1957-001A,1,R/B,D,CIS,1957-10-04,TYMSC,1957-12-01,96.19,65.10,938,214,20.4200,,EA,IMP"
+    "SL-1 R/B,1957-001A,1,R/B,D,CIS,1957-10-04,TYMSC,1957-12-01,"
+    "96.19,65.10,938,214,20.4200,,EA,IMP"
 )
 
 # Active payload: STARLINK with empty decay date and empty data status.
 _ROW_STARLINK: str = (
-    "STARLINK-30123,2024-001A,58000,PAY,+,US,2024-01-01,SLC4E,,90.5,53.0,550,540,,,EA,ORB"
+    "STARLINK-30123,2024-001A,58000,PAY,+,US,2024-01-01,SLC4E,,"
+    "90.5,53.0,550,540,,,EA,ORB"
 )
 
 # Decayed debris with zero orbital elements (the empirical pattern).
@@ -174,39 +176,32 @@ def test_already_current_returns_marker() -> None:
 
 
 def test_http_error_propagates() -> None:
-    with (
-        patch(
-            "orbital.ingest.celestrak.satcat.fetch_celestrak",
-            side_effect=CelestrakHTTPError("Internal server error", status_code=500),
-        ),
-        pytest.raises(CelestrakHTTPError) as excinfo,
-    ):
+    with patch(
+        "orbital.ingest.celestrak.satcat.fetch_celestrak",
+        side_effect=CelestrakHTTPError("Internal server error", status_code=500),
+    ), pytest.raises(CelestrakHTTPError) as excinfo:
         fetch_satcat_catalog()
     assert excinfo.value.status_code == 500
 
 
 def test_schema_validation_error_propagates() -> None:
     """A row with a bad OBJECT_TYPE surfaces as a SATCAT-specific error."""
-    bad_row: str = "BAD,1999-001A,99999,ROCKET,+,US,1999-01-01,SLC4E,,90.0,53.0,550,540,,,EA,ORB"
+    bad_row: str = (
+        "BAD,1999-001A,99999,ROCKET,+,US,1999-01-01,SLC4E,,90.0,53.0,550,540,,,EA,ORB"
+    )
     body = _make_csv(bad_row)
-    with (
-        patch(
-            "orbital.ingest.celestrak.satcat.fetch_celestrak",
-            return_value=_make_response(body),
-        ),
-        pytest.raises(CelestrakSatcatSchemaValidationError),
-    ):
+    with patch(
+        "orbital.ingest.celestrak.satcat.fetch_celestrak",
+        return_value=_make_response(body),
+    ), pytest.raises(CelestrakSatcatSchemaValidationError):
         fetch_satcat_catalog()
 
 
 def test_empty_response_body_rejected() -> None:
-    with (
-        patch(
-            "orbital.ingest.celestrak.satcat.fetch_celestrak",
-            return_value=_make_response(b""),
-        ),
-        pytest.raises(ValueError, match="empty"),
-    ):
+    with patch(
+        "orbital.ingest.celestrak.satcat.fetch_celestrak",
+        return_value=_make_response(b""),
+    ), pytest.raises(ValueError, match="empty"):
         fetch_satcat_catalog()
 
 
@@ -224,9 +219,10 @@ def test_calls_correct_url_and_params() -> None:
         fetch_satcat_catalog()
     args, kwargs = mock_fetch.call_args
     assert args[0] == SATCAT_ENDPOINT_URL
-    assert kwargs["params"] == {"FORMAT": "CSV"}
+    # Per ADR-013: the static file URL takes no query parameters.
+    assert kwargs["params"] == {}
 
 
-def test_endpoint_url_is_celestrak() -> None:
-    assert SATCAT_ENDPOINT_URL.startswith("https://celestrak.org/")
-    assert "satcat" in SATCAT_ENDPOINT_URL
+def test_endpoint_url_is_static_file_per_adr_013() -> None:
+    """Per ADR-013, SATCAT uses the static /pub/satcat.csv URL."""
+    assert SATCAT_ENDPOINT_URL == "https://celestrak.org/pub/satcat.csv"
