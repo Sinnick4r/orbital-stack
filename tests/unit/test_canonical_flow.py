@@ -312,9 +312,7 @@ class TestAlreadyCurrentHandling:
                 fetch_satcat=fetch_satcat_fresh,
             )
 
-    def test_subsequent_run_with_already_current_uses_cache(
-        self, data_root: Path
-    ) -> None:
+    def test_subsequent_run_with_already_current_uses_cache(self, data_root: Path) -> None:
         """Run 1 produces fresh snapshots; run 2 with already_current
         from GP must succeed by reading the cached GP from run 1."""
         # Run 1: both fresh
@@ -385,9 +383,7 @@ class TestIntegratedSynthetic:
         assert "unmatched_unoosa" in sources
         assert "unmatched_celestrak" in sources
 
-    def test_debris_in_satcat_published_as_unmatched_celestrak(
-        self, data_root: Path
-    ) -> None:
+    def test_debris_in_satcat_published_as_unmatched_celestrak(self, data_root: Path) -> None:
         """SATCAT has decayed debris; UNOOSA doesn't know about it -> unmatched_celestrak."""
         result = run_canonical_flow(
             snapshot_date=date(2026, 4, 25),

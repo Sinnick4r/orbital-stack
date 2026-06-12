@@ -145,9 +145,7 @@ def join_celestrak_sources(
     # GP side BEFORE the join — that way both OBJECT_NAME and OBJECT_ID
     # land with controlled names, and we have full visibility into
     # which columns came from where.
-    gp_renamed = gp_df.rename(
-        {col: f"{col}{GP_COLUMN_SUFFIX}" for col in _OVERLAPPING_COLUMNS}
-    )
+    gp_renamed = gp_df.rename({col: f"{col}{GP_COLUMN_SUFFIX}" for col in _OVERLAPPING_COLUMNS})
     satcat_renamed = satcat_df.rename(
         {col: f"{col}{SATCAT_COLUMN_SUFFIX}" for col in _OVERLAPPING_COLUMNS}
     )
@@ -156,9 +154,7 @@ def join_celestrak_sources(
     # names so the join doesn't collapse them silently, then resolve
     # the mismatch and pick SATCAT's value below.
     gp_renamed = gp_renamed.rename({"OBJECT_ID": f"OBJECT_ID{GP_COLUMN_SUFFIX}"})
-    satcat_renamed = satcat_renamed.rename(
-        {"OBJECT_ID": f"OBJECT_ID{SATCAT_COLUMN_SUFFIX}"}
-    )
+    satcat_renamed = satcat_renamed.rename({"OBJECT_ID": f"OBJECT_ID{SATCAT_COLUMN_SUFFIX}"})
 
     joined = satcat_renamed.join(gp_renamed, on=_JOIN_KEY, how="left")
 

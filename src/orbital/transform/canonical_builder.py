@@ -179,9 +179,7 @@ def build_canonical(
         pl.col("function").cast(pl.String()),
         pl.col("MEAN_MOTION").alias("mean_motion").cast(pl.Float64()),
         pl.col("ECCENTRICITY").alias("eccentricity").cast(pl.Float64()),
-        pl.col("orbit_regime_canonical_computed")
-        .alias("orbit_regime_canonical")
-        .cast(pl.String()),
+        pl.col("orbit_regime_canonical_computed").alias("orbit_regime_canonical").cast(pl.String()),
         pl.lit(None, dtype=pl.Float64()).alias("orbit_regime_confidence"),
         pl.col("match_source").cast(pl.String()),
         pl.col("match_score").cast(pl.Float64()),

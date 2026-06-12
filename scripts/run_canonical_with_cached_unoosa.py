@@ -54,9 +54,7 @@ def _find_latest_unoosa_snapshot(data_root: Path) -> Path:
             "Run scripts/run_canonical.py at least once first."
         )
     snapshot_dirs = sorted(
-        d
-        for d in unoosa_root.iterdir()
-        if d.is_dir() and d.name.startswith("snapshot_date=")
+        d for d in unoosa_root.iterdir() if d.is_dir() and d.name.startswith("snapshot_date=")
     )
     if not snapshot_dirs:
         raise FileNotFoundError(

@@ -274,9 +274,7 @@ def run_canonical_flow(
     celestrak_df = join_celestrak_sources(gp_df, satcat_df)
 
     # 5. Match UNOOSA against unified Celestrak
-    matched_df = match_unoosa_to_celestrak(
-        unoosa_df, celestrak_df, fuzzy_threshold=fuzzy_threshold
-    )
+    matched_df = match_unoosa_to_celestrak(unoosa_df, celestrak_df, fuzzy_threshold=fuzzy_threshold)
 
     matched_summary: dict[str, int] = _summarize_match_sources(matched_df)
 
@@ -383,9 +381,7 @@ def _load_latest_snapshot(cache_root: Path) -> pl.DataFrame | None:
     if not cache_root.exists():
         return None
     snapshot_dirs = sorted(
-        d
-        for d in cache_root.iterdir()
-        if d.is_dir() and d.name.startswith("snapshot_date=")
+        d for d in cache_root.iterdir() if d.is_dir() and d.name.startswith("snapshot_date=")
     )
     if not snapshot_dirs:
         return None
@@ -408,9 +404,7 @@ def _write_snapshot(
     snapshot_date: date,
 ) -> Path:
     """Write ``df`` to ``{root}/snapshot_date=YYYY-MM-DD/data.parquet``."""
-    assert isinstance(df, pl.DataFrame), (
-        f"df must be pl.DataFrame, got {type(df).__name__}"
-    )
+    assert isinstance(df, pl.DataFrame), f"df must be pl.DataFrame, got {type(df).__name__}"
     snapshot_dir = root / f"snapshot_date={snapshot_date.isoformat()}"
     snapshot_dir.mkdir(parents=True, exist_ok=True)
     output_path = snapshot_dir / _PARQUET_FILENAME
@@ -475,9 +469,7 @@ def _validate_inputs(*, snapshot_date: date, data_root: Path) -> None:
         raise TypeError(
             f"snapshot_date must be a datetime.date, got {type(snapshot_date).__name__}"
         )
-    assert isinstance(data_root, Path), (
-        f"data_root must be a Path, got {type(data_root).__name__}"
-    )
+    assert isinstance(data_root, Path), f"data_root must be a Path, got {type(data_root).__name__}"
     if not data_root.exists():
         raise ValueError(f"data_root does not exist: {data_root}")
     if not data_root.is_dir():
