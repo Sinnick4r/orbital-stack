@@ -23,7 +23,6 @@ from orbital.transform.matching import (
     match_unoosa_to_celestrak,
 )
 
-
 # --------------------------------------------------------------------------- #
 # Fixtures                                                                     #
 # --------------------------------------------------------------------------- #
@@ -120,9 +119,7 @@ def test_cospar_match_takes_precedence_over_name() -> None:
 def test_name_date_match_when_cospar_differs() -> None:
     """COSPAR mismatch but name and date match: use name_date pass."""
     unoosa = _make_unoosa([_u_row("2024-001A", name="ISS", launch=date(2024, 1, 1))])
-    celestrak = _make_celestrak(
-        [_c_row("2024-999Z", name_satcat="ISS", launch=date(2024, 1, 1))]
-    )
+    celestrak = _make_celestrak([_c_row("2024-999Z", name_satcat="ISS", launch=date(2024, 1, 1))])
     result = match_unoosa_to_celestrak(unoosa, celestrak)
 
     assert result.height == 1
@@ -133,9 +130,7 @@ def test_name_date_match_when_cospar_differs() -> None:
 def test_name_date_match_within_one_day_tolerance() -> None:
     """Date proximity within ±1 day is acceptable."""
     unoosa = _make_unoosa([_u_row("2024-001A", name="ISS", launch=date(2024, 1, 1))])
-    celestrak = _make_celestrak(
-        [_c_row("2024-999Z", name_satcat="ISS", launch=date(2024, 1, 2))]
-    )
+    celestrak = _make_celestrak([_c_row("2024-999Z", name_satcat="ISS", launch=date(2024, 1, 2))])
     result = match_unoosa_to_celestrak(unoosa, celestrak)
 
     assert result.height == 1
@@ -157,9 +152,7 @@ def test_name_date_match_normalizes_names() -> None:
 def test_name_date_skipped_when_dates_too_far() -> None:
     """A 2-day gap is outside tolerance; this pass declines."""
     unoosa = _make_unoosa([_u_row("2024-001A", name="ISS", launch=date(2024, 1, 1))])
-    celestrak = _make_celestrak(
-        [_c_row("2024-999Z", name_satcat="ISS", launch=date(2024, 1, 4))]
-    )
+    celestrak = _make_celestrak([_c_row("2024-999Z", name_satcat="ISS", launch=date(2024, 1, 4))])
     result = match_unoosa_to_celestrak(unoosa, celestrak)
 
     # Falls through to fuzzy (which will likely match on identical names)
@@ -176,9 +169,7 @@ def test_name_date_skipped_when_dates_too_far() -> None:
 
 def test_fuzzy_match_above_threshold() -> None:
     """Almost-identical names with different dates match via fuzzy."""
-    unoosa = _make_unoosa(
-        [_u_row("2024-001A", name="STARLINK 30123", launch=date(2024, 1, 1))]
-    )
+    unoosa = _make_unoosa([_u_row("2024-001A", name="STARLINK 30123", launch=date(2024, 1, 1))])
     celestrak = _make_celestrak(
         [
             # Different cospar, very different date, very similar name
@@ -195,9 +186,7 @@ def test_fuzzy_match_above_threshold() -> None:
 
 def test_fuzzy_high_score_gets_medium_confidence() -> None:
     """Fuzzy score >= 0.95 is tagged 'medium' confidence."""
-    unoosa = _make_unoosa(
-        [_u_row("2024-001A", name="STARLINK 30123", launch=date(2024, 1, 1))]
-    )
+    unoosa = _make_unoosa([_u_row("2024-001A", name="STARLINK 30123", launch=date(2024, 1, 1))])
     celestrak = _make_celestrak(
         [_c_row("2024-999Z", name_satcat="STARLINK-30123", launch=date(2025, 6, 15))]
     )
@@ -233,9 +222,7 @@ def test_fuzzy_below_threshold_is_unmatched() -> None:
 
 def test_unmatched_unoosa_when_celestrak_empty_of_candidates() -> None:
     unoosa = _make_unoosa([_u_row("2024-001A", name="X")])
-    celestrak = _make_celestrak(
-        [_c_row("9999-001Z", name_satcat="Y", launch=date(1990, 1, 1))]
-    )
+    celestrak = _make_celestrak([_c_row("9999-001Z", name_satcat="Y", launch=date(1990, 1, 1))])
     result = match_unoosa_to_celestrak(unoosa, celestrak)
 
     unoosa_row = result.filter(pl.col("match_source") == "unmatched_unoosa")
@@ -247,9 +234,7 @@ def test_unmatched_unoosa_when_celestrak_empty_of_candidates() -> None:
 
 def test_unmatched_celestrak_when_unoosa_empty_of_candidates() -> None:
     unoosa = _make_unoosa([_u_row("2024-001A", name="X")])
-    celestrak = _make_celestrak(
-        [_c_row("9999-001Z", name_satcat="Y", launch=date(1990, 1, 1))]
-    )
+    celestrak = _make_celestrak([_c_row("9999-001Z", name_satcat="Y", launch=date(1990, 1, 1))])
     result = match_unoosa_to_celestrak(unoosa, celestrak)
 
     cel_row = result.filter(pl.col("match_source") == "unmatched_celestrak")
@@ -268,12 +253,8 @@ def test_each_pass_consumes_distinct_rows() -> None:
         [
             _u_row("2024-001A", name="ISS", launch=date(2024, 1, 1)),  # cospar
             _u_row("2024-002A", name="HUBBLE", launch=date(2024, 2, 1)),  # name_date
-            _u_row(
-                "2024-003A", name="STARLINK 30123", launch=date(2024, 3, 1)
-            ),  # fuzzy
-            _u_row(
-                "2024-004A", name="OBSCURE PROBE", launch=date(2024, 4, 1)
-            ),  # unmatched
+            _u_row("2024-003A", name="STARLINK 30123", launch=date(2024, 3, 1)),  # fuzzy
+            _u_row("2024-004A", name="OBSCURE PROBE", launch=date(2024, 4, 1)),  # unmatched
         ]
     )
     celestrak = _make_celestrak(
@@ -308,9 +289,7 @@ def test_each_pass_consumes_distinct_rows() -> None:
 
 def test_single_unoosa_matches_only_one_celestrak_in_fuzzy() -> None:
     """An UNOOSA row consumes exactly one Celestrak row in fuzzy pass."""
-    unoosa = _make_unoosa(
-        [_u_row("2024-001A", name="STARLINK 30123", launch=date(2024, 1, 1))]
-    )
+    unoosa = _make_unoosa([_u_row("2024-001A", name="STARLINK 30123", launch=date(2024, 1, 1))])
     celestrak = _make_celestrak(
         [
             _c_row(
@@ -371,9 +350,7 @@ def test_both_empty_returns_empty() -> None:
 
 def test_custom_fuzzy_threshold() -> None:
     """A higher threshold rejects matches that the default would accept."""
-    unoosa = _make_unoosa(
-        [_u_row("2024-001A", name="STARLINK 30123", launch=date(2024, 1, 1))]
-    )
+    unoosa = _make_unoosa([_u_row("2024-001A", name="STARLINK 30123", launch=date(2024, 1, 1))])
     celestrak = _make_celestrak(
         [_c_row("2024-999Z", name_satcat="STARLINK-30124", launch=date(2025, 6, 1))]
     )
@@ -421,3 +398,172 @@ def test_rejects_non_dataframe_inputs() -> None:
         match_unoosa_to_celestrak([{}], celestrak)  # type: ignore[arg-type]
     with pytest.raises(AssertionError):
         match_unoosa_to_celestrak(unoosa, [{}])  # type: ignore[arg-type]
+
+
+# ===== ADR-014: shared designators routed around COSPAR exact =====
+
+
+def test_asterisk_designator_does_not_match_via_cospar() -> None:
+    """Per ADR-014, asterisk rows skip the COSPAR pass.
+
+    They cannot match exactly anyway since Celestrak does not use
+    asterisks in OBJECT_IDs, but the matcher must not produce N:1
+    duplicates by trying to join them.
+    """
+    unoosa = _make_unoosa(
+        [
+            _u_row("2025-313*", name="TriSat-1"),
+            _u_row("2025-313*", name="TriSat-2"),
+        ]
+    )
+    celestrak = _make_celestrak(
+        [
+            _c_row("2025-313A", name_satcat="OBJECT A"),
+            _c_row("2025-313B", name_satcat="OBJECT B"),
+        ]
+    )
+    result = match_unoosa_to_celestrak(unoosa, celestrak)
+    # Neither UNOOSA row can match anything (no name overlap with
+    # Celestrak placeholders), so both should end up unmatched.
+    sources = result["match_source"].to_list()
+    assert sources.count("cospar") == 0, "asterisk rows must not match by COSPAR"
+    assert sources.count("unmatched_unoosa") == 2
+    # Celestrak rows remain unmatched too.
+    assert sources.count("unmatched_celestrak") == 2
+
+
+def test_asterisk_with_name_can_still_match_by_fuzzy() -> None:
+    """Asterisk rows can still match via the fuzzy pass.
+
+    If UNOOSA's name aligns with a Celestrak object name, the fuzzy
+    pass should catch it even though COSPAR was skipped.
+    """
+    unoosa = _make_unoosa([_u_row("2025-313*", name="TriSat-1")])
+    celestrak = _make_celestrak([_c_row("2025-313A", name_satcat="TriSat-1", name_gp="TriSat-1")])
+    result = match_unoosa_to_celestrak(unoosa, celestrak)
+    sources = result["match_source"].to_list()
+    # Should match via name_date (same launch date) or fuzzy, but
+    # never via cospar (because of the asterisk).
+    assert sources.count("cospar") == 0
+    assert sources.count("name_date") + sources.count("fuzzy") == 1
+
+
+def test_shared_designator_without_asterisk_skips_cospar() -> None:
+    """Per ADR-014, designators appearing in 2+ rows are also shared.
+
+    `2023-003 x 3` (3 different Chinese sats sharing a designator)
+    cannot match `2023-003A`, `2023-003B`, etc. via COSPAR exact.
+    They must skip the COSPAR pass to avoid N:1 duplicates.
+    """
+    unoosa = _make_unoosa(
+        [
+            _u_row("2023-003", name="Tianmu-1 01"),
+            _u_row("2023-003", name="Tianmu-1 02"),
+            _u_row("2023-003", name="VSAT-01"),
+        ]
+    )
+    celestrak = _make_celestrak(
+        [
+            _c_row("2023-003A", name_satcat="OBJECT A"),
+            _c_row("2023-003B", name_satcat="OBJECT B"),
+            _c_row("2023-003C", name_satcat="OBJECT C"),
+        ]
+    )
+    result = match_unoosa_to_celestrak(unoosa, celestrak)
+    sources = result["match_source"].to_list()
+    assert sources.count("cospar") == 0, "shared designators must not match by COSPAR"
+    # All 3 UNOOSA rows accounted for as unmatched (no name overlap
+    # with placeholder Celestrak names).
+    assert sources.count("unmatched_unoosa") == 3
+
+
+def test_shared_designator_with_matching_name_matches_via_name_date() -> None:
+    """Shared designator + good name => match via name+date pass."""
+    unoosa = _make_unoosa(
+        [
+            _u_row("2022-080B", name="MT CUBE-2", launch=date(2022, 7, 13)),
+            _u_row("2022-080B", name="GREENCUBE", launch=date(2022, 7, 13)),
+        ]
+    )
+    celestrak = _make_celestrak(
+        [
+            _c_row(
+                "2022-080B",
+                name_satcat="MT CUBE-2",
+                name_gp="MT CUBE-2",
+                launch=date(2022, 7, 13),
+            ),
+            _c_row(
+                "2022-080E",
+                name_satcat="GREENCUBE",
+                name_gp="GREENCUBE",
+                launch=date(2022, 7, 13),
+            ),
+        ]
+    )
+    result = match_unoosa_to_celestrak(unoosa, celestrak)
+    sources = result["match_source"].to_list()
+    # Neither matches by COSPAR (one designator is shared, the other
+    # is exact match but excluded because it's shared too).
+    assert sources.count("cospar") == 0
+    # Both should match via name_date since names align exactly.
+    assert sources.count("name_date") == 2
+
+
+def test_unique_designator_still_matches_normally_by_cospar() -> None:
+    """ADR-014 only routes shared designators around COSPAR.
+
+    A normal, single-occurrence designator without asterisk must
+    still go through the COSPAR exact match as before.
+    """
+    unoosa = _make_unoosa(
+        [
+            _u_row("2024-001A", name="UNIQUE-SAT"),
+            _u_row("2025-313*", name="TriSat-1"),  # shared, will skip
+        ]
+    )
+    celestrak = _make_celestrak(
+        [
+            _c_row("2024-001A", name_satcat="UNIQUE-SAT"),
+            _c_row("2025-313A", name_satcat="OBJECT A"),
+        ]
+    )
+    result = match_unoosa_to_celestrak(unoosa, celestrak)
+    sources = result["match_source"].to_list()
+    # The unique designator goes through COSPAR as before.
+    assert sources.count("cospar") == 1
+    # The asterisk row falls through and ends unmatched.
+    assert sources.count("unmatched_unoosa") == 1
+
+
+def test_row_count_invariant_holds_with_shared_designators() -> None:
+    """Every UNOOSA row appears exactly once in the output.
+
+    This is the new invariant per ADR-014, replacing the old
+    `result.height == unoosa + celestrak - matched` formula that
+    broke for N:1 matches.
+    """
+    unoosa = _make_unoosa(
+        [
+            _u_row("2024-001A", name="A"),
+            _u_row("2025-313*", name="TriSat-1"),
+            _u_row("2025-313*", name="TriSat-2"),
+            _u_row("2023-003", name="Tianmu-1 01"),
+            _u_row("2023-003", name="Tianmu-1 02"),
+        ]
+    )
+    celestrak = _make_celestrak(
+        [
+            _c_row("2024-001A", name_satcat="A"),
+            _c_row("2025-313A", name_satcat="TriSat-1"),
+            _c_row("2025-313B", name_satcat="TriSat-2"),
+        ]
+    )
+    result = match_unoosa_to_celestrak(unoosa, celestrak)
+    # 5 UNOOSA rows must all appear in the output exactly once,
+    # either matched or unmatched_unoosa.
+    matched_rows = result.filter(
+        pl.col("match_source").is_in(["cospar", "name_date", "fuzzy"])
+    ).height
+    unmatched_u = result.filter(pl.col("match_source") == "unmatched_unoosa").height
+    assert matched_rows + unmatched_u == 5

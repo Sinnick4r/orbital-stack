@@ -159,9 +159,31 @@ def match_unoosa_to_celestrak(
         .alias("_name_norm_celestrak")
     )
 
-    # Pass 1: COSPAR exact match.
-    matched_cospar, unoosa_residual, celestrak_residual = _pass_cospar(
-        unoosa_work, celestrak_work
+    # Per ADR-014, identify rows with shared UNOOSA designators
+    # (either marked with asterisk or appearing in more than one row)
+    # and route them around the COSPAR exact pass. Celestrak never
+    # uses shared designators, so these rows cannot produce valid
+    # exact matches anyway. They fall through to the name+date and
+    # fuzzy passes instead.
+    unoosa_work = _add_shared_designator_flag(unoosa_work)
+
+    # Add a unique row identifier so residual filtering works
+    # correctly even when multiple UNOOSA rows share cospar_id
+    # (a common case per ADR-014). Filtering by cospar_id alone
+    # would drop sibling rows along with the matched one.
+    unoosa_work = unoosa_work.with_row_index(name="_unoosa_row_idx")
+
+    # Pass 1: COSPAR exact match. Only on rows with a non-shared
+    # designator. Shared-designator rows pass through unchanged for
+    # later passes to handle.
+    cospar_eligible = unoosa_work.filter(pl.col("_unoosa_designator_is_shared").not_())
+    cospar_excluded = unoosa_work.filter(pl.col("_unoosa_designator_is_shared"))
+    matched_cospar, cospar_unmatched_residual, celestrak_residual = _pass_cospar(
+        cospar_eligible, celestrak_work
+    )
+    # The COSPAR-excluded rows rejoin the residual pool for downstream passes.
+    unoosa_residual = pl.concat(
+        [cospar_unmatched_residual, cospar_excluded], how="vertical_relaxed"
     )
 
     # Pass 2: name + launch date.
@@ -189,8 +211,13 @@ def match_unoosa_to_celestrak(
         how="diagonal_relaxed",
     )
 
-    # Drop the temporary normalized-name helpers.
-    helper_cols = [c for c in result.columns if c.startswith("_name_norm_")]
+    # Drop the temporary helpers (normalized names + shared-designator
+    # flag + row index used for residual tracking).
+    helper_cols = [
+        c
+        for c in result.columns
+        if c.startswith("_name_norm_") or c in ("_unoosa_designator_is_shared", "_unoosa_row_idx")
+    ]
     if helper_cols:
         result = result.drop(*helper_cols)
 
@@ -202,15 +229,53 @@ def match_unoosa_to_celestrak(
         unmatched_celestrak=unmatched_celestrak.height,
     )
 
-    expected_total = (
-        initial_unoosa
-        + initial_celestrak
-        - (matched_cospar.height + matched_name_date.height + matched_fuzzy.height)
+    # Per ADR-014, the row-count invariant is now expressed in terms
+    # of consumed source rows rather than match output rows. Each
+    # matched output row consumes exactly one UNOOSA row, but may
+    # share a Celestrak row with other matches when UNOOSA has
+    # shared designators (asterisk or duplicates). The correct
+    # invariant: every UNOOSA row appears once in the output, and
+    # every Celestrak row appears at least once.
+    matched_total = matched_cospar.height + matched_name_date.height + matched_fuzzy.height
+    expected_unoosa_count = matched_total + unmatched_unoosa.height
+    assert expected_unoosa_count == initial_unoosa, (
+        f"UNOOSA row accounting mismatch: "
+        f"matched ({matched_total}) + unmatched_unoosa ({unmatched_unoosa.height}) "
+        f"= {expected_unoosa_count}, expected {initial_unoosa}"
     )
-    assert result.height == expected_total, (
-        f"row count mismatch: got {result.height}, expected {expected_total}"
+    expected_celestrak_count = matched_total + unmatched_celestrak.height
+    assert expected_celestrak_count >= initial_celestrak, (
+        f"Celestrak row accounting impossible: "
+        f"matched ({matched_total}) + unmatched_celestrak ({unmatched_celestrak.height}) "
+        f"= {expected_celestrak_count}, must be >= {initial_celestrak}"
     )
     return result
+
+
+def _add_shared_designator_flag(unoosa: pl.DataFrame) -> pl.DataFrame:
+    """Add `_unoosa_designator_is_shared` flag column.
+
+    A designator is "shared" if any of:
+        - It ends with the literal asterisk character `*`
+          (UNOOSA's explicit grouping marker; semantics not officially
+          documented as of 2026-06-12).
+        - It appears in more than one row of the snapshot
+          (UNOOSA's implicit grouping).
+
+    Both conditions indicate that an exact join against Celestrak's
+    OBJECT_ID column cannot produce a semantically valid match,
+    because Celestrak does not use either convention.
+    """
+    designator_counts = unoosa.group_by("cospar_id").len()
+    duplicated_designators: list[str] = (
+        designator_counts.filter(pl.col("len") > 1).select("cospar_id").to_series().to_list()
+    )
+    return unoosa.with_columns(
+        (
+            pl.col("cospar_id").str.ends_with("*")
+            | pl.col("cospar_id").is_in(duplicated_designators)
+        ).alias("_unoosa_designator_is_shared")
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -225,18 +290,18 @@ def _pass_cospar(
 
     Returns: (matched, unoosa_residual, celestrak_residual).
     """
-    matched = unoosa.join(
-        celestrak, left_on="cospar_id", right_on="OBJECT_ID", how="inner"
-    )
+    matched = unoosa.join(celestrak, left_on="cospar_id", right_on="OBJECT_ID", how="inner")
     matched = _annotate_match(
         matched, source="cospar", confidence="high", score=None, presence="both"
     )
 
-    matched_cospar_ids = set(matched["cospar_id"].to_list())
-    unoosa_residual = unoosa.filter(~pl.col("cospar_id").is_in(matched_cospar_ids))
-    celestrak_residual = celestrak.filter(
-        ~pl.col("OBJECT_ID").is_in(matched_cospar_ids)
-    )
+    # Use _unoosa_row_idx (added in the entry point) to identify the
+    # specific UNOOSA rows that matched. Filtering by cospar_id would
+    # incorrectly drop sibling rows that share the same designator.
+    matched_unoosa_idx = set(matched["_unoosa_row_idx"].to_list())
+    matched_celestrak_keys = set(matched["cospar_id"].to_list())
+    unoosa_residual = unoosa.filter(~pl.col("_unoosa_row_idx").is_in(matched_unoosa_idx))
+    celestrak_residual = celestrak.filter(~pl.col("OBJECT_ID").is_in(matched_celestrak_keys))
 
     return matched, unoosa_residual, celestrak_residual
 
@@ -268,28 +333,24 @@ def _pass_name_date(
     date_close = (
         pl.col("launch_date_unoosa").is_not_null()
         & pl.col("LAUNCH_DATE").is_not_null()
-        & (
-            (pl.col("launch_date_unoosa") - pl.col("LAUNCH_DATE")).dt.total_days().abs()
-            <= 1
-        )
+        & ((pl.col("launch_date_unoosa") - pl.col("LAUNCH_DATE")).dt.total_days().abs() <= 1)
     )
     matched = candidate.filter(date_close)
 
     # If any UNOOSA row matches multiple Celestrak rows in this pass,
-    # keep only the first (date proximity ties are rare; deterministic
-    # tiebreak by NORAD_CAT_ID).
-    matched = matched.unique(subset=["cospar_id"], keep="first", maintain_order=True)
+    # keep only the first per UNOOSA row (date proximity ties are rare).
+    matched = matched.unique(subset=["_unoosa_row_idx"], keep="first", maintain_order=True)
 
     matched = _annotate_match(
         matched, source="name_date", confidence="medium", score=None, presence="both"
     )
 
-    matched_unoosa_keys = set(matched["cospar_id"].to_list())
+    # Filter residuals by row index (UNOOSA) and OBJECT_ID (Celestrak).
+    # See _pass_cospar for why row index is required on the UNOOSA side.
+    matched_unoosa_idx = set(matched["_unoosa_row_idx"].to_list())
     matched_celestrak_keys = set(matched["OBJECT_ID"].to_list())
-    unoosa_residual = unoosa.filter(~pl.col("cospar_id").is_in(matched_unoosa_keys))
-    celestrak_residual = celestrak.filter(
-        ~pl.col("OBJECT_ID").is_in(matched_celestrak_keys)
-    )
+    unoosa_residual = unoosa.filter(~pl.col("_unoosa_row_idx").is_in(matched_unoosa_idx))
+    celestrak_residual = celestrak.filter(~pl.col("OBJECT_ID").is_in(matched_celestrak_keys))
 
     return matched, unoosa_residual, celestrak_residual
 
@@ -321,8 +382,7 @@ def _pass_fuzzy(
     # punctuation, while preserving the digits' contribution so that
     # STARLINK-30123 and STARLINK-30124 still score below threshold.
     celestrak_norms: list[str] = [
-        (row.get("_name_norm_celestrak") or "").replace("-", " ")
-        for row in celestrak_rows
+        (row.get("_name_norm_celestrak") or "").replace("-", " ") for row in celestrak_rows
     ]
 
     threshold_pct: float = threshold * 100.0
@@ -489,9 +549,7 @@ def _validate_inputs(
         f"celestrak_df must be pl.DataFrame, got {type(celestrak_df).__name__}"
     )
     if not 0.0 <= fuzzy_threshold <= 1.0:
-        raise ValueError(
-            f"fuzzy_threshold must be in [0.0, 1.0], got {fuzzy_threshold}"
-        )
+        raise ValueError(f"fuzzy_threshold must be in [0.0, 1.0], got {fuzzy_threshold}")
 
     required_unoosa: set[str] = {"cospar_id", "name_unoosa", "launch_date_unoosa"}
     missing_u = required_unoosa - set(unoosa_df.columns)
