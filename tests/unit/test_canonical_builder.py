@@ -133,6 +133,7 @@ def _matched_schema() -> dict[str, pl.DataType]:
         "OBJECT_ID": pl.String(),
         "OBJECT_NAME_gp": pl.String(),
         "OBJECT_NAME_satcat": pl.String(),
+        "OBJECT_TYPE": pl.String(),
         "NORAD_CAT_ID": pl.Int64(),
         "OWNER": pl.String(),
         "LAUNCH_DATE": pl.Date(),
@@ -160,6 +161,7 @@ def _matched_row_template() -> dict[str, Any]:
         "OBJECT_ID": "2024-001A",
         "OBJECT_NAME_gp": "TEST",
         "OBJECT_NAME_satcat": "TEST",
+        "OBJECT_TYPE": "PAY",
         "NORAD_CAT_ID": 58000,
         "OWNER": "US",
         "LAUNCH_DATE": date(2024, 1, 1),
@@ -187,6 +189,7 @@ def _unmatched_unoosa_row() -> dict[str, Any]:
         "OBJECT_ID": None,
         "OBJECT_NAME_gp": None,
         "OBJECT_NAME_satcat": None,
+        "OBJECT_TYPE": None,
         "NORAD_CAT_ID": None,
         "OWNER": None,
         "LAUNCH_DATE": None,
@@ -214,6 +217,7 @@ def _unmatched_celestrak_row() -> dict[str, Any]:
         "OBJECT_ID": "1965-100A",
         "OBJECT_NAME_gp": None,
         "OBJECT_NAME_satcat": "DEBRIS PIECE",
+        "OBJECT_TYPE": "DEB",
         "NORAD_CAT_ID": 99999,
         "OWNER": "USA",
         "LAUNCH_DATE": date(1965, 6, 1),
@@ -481,3 +485,41 @@ class TestUnoosaDesignatorFlag:
         canonical = build_canonical(matched, snapshot_date=date(2026, 5, 14))
         flags = canonical["unoosa_designator_flag"].to_list()
         assert flags == ["asterisk", "asterisk"]
+
+
+# ===== object_type_celestrak propagation (v1.1.0, ADR-011) =====
+
+
+class TestObjectTypeCelestrak:
+    """Builder propagates SATCAT OBJECT_TYPE to object_type_celestrak.
+
+    The code is passed through verbatim (PAY/R/B/DEB/UNK), not
+    transformed. Critical for orbit_gap's payload-vs-debris filter.
+    """
+
+    def test_payload_code_propagated(self) -> None:
+        row = _matched_row_template()  # OBJECT_TYPE defaults to "PAY"
+        canonical = build_canonical(_build_matched_df([row]), snapshot_date=date(2026, 5, 14))
+        assert canonical["object_type_celestrak"][0] == "PAY"
+
+    def test_debris_code_propagated(self) -> None:
+        row = _matched_row_template()
+        row["OBJECT_TYPE"] = "DEB"
+        canonical = build_canonical(_build_matched_df([row]), snapshot_date=date(2026, 5, 14))
+        assert canonical["object_type_celestrak"][0] == "DEB"
+
+    def test_unmatched_celestrak_keeps_its_object_type(self) -> None:
+        """Celestrak-only rows carry their type (debris is the usual case)."""
+        canonical = build_canonical(
+            _build_matched_df([_unmatched_celestrak_row()]),
+            snapshot_date=date(2026, 5, 14),
+        )
+        assert canonical["object_type_celestrak"][0] == "DEB"
+
+    def test_unmatched_unoosa_has_null_object_type(self) -> None:
+        """UNOOSA-only rows have no Celestrak side, so type is null."""
+        canonical = build_canonical(
+            _build_matched_df([_unmatched_unoosa_row()]),
+            snapshot_date=date(2026, 5, 14),
+        )
+        assert canonical["object_type_celestrak"][0] is None

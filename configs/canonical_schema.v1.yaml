@@ -7,10 +7,9 @@
 #   - ADR-011: Celestrak is ingested as two endpoints (GP + SATCAT),
 #              each documented separately in `source.available_in`.
 #              Corrigenda to ADR-009 on source column names live here.
-#              Note: ADR-011 also declares an `object_type_celestrak`
-#              column sourced from SATCAT. That column is NOT yet in
-#              this schema — it will be added as an additive change
-#              (v1.1.0 minor bump) once the SATCAT ingester ships.
+#              The `object_type_celestrak` column that ADR-011
+#              anticipated ships in v1.1.0 (sourced from SATCAT
+#              OBJECT_TYPE).
 #   - ADR-012: Orbit regime classifier rule adjustments. Does not
 #              change this schema; listed for cross-reference.
 #
@@ -162,6 +161,30 @@ columns:
       source_columns:
         celestrak_gp: OBJECT_NAME
         celestrak_satcat: OBJECT_NAME
+
+  - name: object_type_celestrak
+    dtype: str
+    nullable: true
+    role: per_source
+    description: |
+      Object type per Celestrak SATCAT. Uses SATCAT's own short
+      codes, stored verbatim (no expansion to long form):
+        - "PAY": payload (an operational or once-operational
+          satellite; the population relevant to registration).
+        - "R/B": rocket body (spent launch-vehicle stage).
+        - "DEB": debris (fragmentation, separation, or anomalous
+          debris; not a registrable "space object" under the 1976
+          Registration Convention).
+        - "UNK": unknown / unclassified.
+      Added in v1.1.0 as the additive column that ADR-011
+      anticipated. Critical for orbit_gap: the registration-gap
+      metric must distinguish payloads from debris, otherwise
+      untracked debris inflates the apparent non-compliance count.
+      GP does not carry this field; it comes from SATCAT only.
+    source:
+      kind: per_source
+      origin: celestrak_satcat
+      source_column: OBJECT_TYPE
 
   # ---------------------------------------------------------------------
   # 3. Per-source jurisdiction / operator

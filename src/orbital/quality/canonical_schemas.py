@@ -58,7 +58,7 @@ _EARLIEST_LAUNCH: Final[date] = date(1957, 10, 4)
 # defensive assertion in `_check_column_order` to catch silent drift of
 # CANONICAL_COLUMN_ORDER. The number itself is part of the schema's
 # major version contract — a change here implies a major version bump.
-_EXPECTED_COLUMN_COUNT: Final[int] = 25
+_EXPECTED_COLUMN_COUNT: Final[int] = 26
 
 # Published column order per ADR-009 §6. Order is part of the contract:
 # ADR-008 classifies reordering as a breaking change. This tuple is the
@@ -69,6 +69,7 @@ CANONICAL_COLUMN_ORDER: Final[tuple[str, ...]] = (
     "norad_cat_id",
     "name_unoosa",
     "object_name_celestrak",
+    "object_type_celestrak",
     "state_unoosa",
     "country_celestrak",
     "launch_date_unoosa",
@@ -107,6 +108,7 @@ CANONICAL_POLARS_SCHEMA: Final[dict[str, pl.DataType]] = {
     "norad_cat_id": pl.Int64(),
     "name_unoosa": pl.String(),
     "object_name_celestrak": pl.String(),
+    "object_type_celestrak": pl.String(),
     "state_unoosa": pl.String(),
     "country_celestrak": pl.String(),
     "launch_date_unoosa": pl.Date(),
@@ -149,6 +151,10 @@ _VALID_SOURCE_PRESENCES: Final[tuple[str, ...]] = (
 
 # Per ADR-014 (v1.1.0). Either documented value or null.
 _VALID_UNOOSA_DESIGNATOR_FLAGS: Final[tuple[str, ...]] = ("asterisk", "shared")
+
+# SATCAT object type codes, stored verbatim (v1.1.0, ADR-011). PAY=payload,
+# R/B=rocket body, DEB=debris, UNK=unknown.
+_VALID_OBJECT_TYPE_CODES: Final[tuple[str, ...]] = ("PAY", "R/B", "DEB", "UNK")
 
 
 # --------------------------------------------------------------------------- #
@@ -214,6 +220,14 @@ class CanonicalSchema(pa.DataFrameModel):
     object_name_celestrak: str = pa.Field(
         nullable=True,
         description="Object name in the Celestrak GP catalog.",
+    )
+    object_type_celestrak: str = pa.Field(
+        nullable=True,
+        isin=list(_VALID_OBJECT_TYPE_CODES),
+        description=(
+            "SATCAT object type code (PAY/R/B/DEB/UNK), verbatim. "
+            "Distinguishes payloads from debris for orbit_gap."
+        ),
     )
     state_unoosa: str = pa.Field(
         nullable=True,

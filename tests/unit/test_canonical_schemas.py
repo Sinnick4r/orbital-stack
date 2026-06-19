@@ -38,6 +38,7 @@ def _minimal_valid_row() -> dict[str, Any]:
         "norad_cat_id": 58000,
         "name_unoosa": "TEST-1",
         "object_name_celestrak": "TEST-1",
+        "object_type_celestrak": "PAY",
         "state_unoosa": "United States of America",
         "country_celestrak": "USA",
         "launch_date_unoosa": date(2024, 1, 1),
@@ -89,12 +90,13 @@ def valid_df(valid_row: dict[str, Any]) -> pl.DataFrame:
 # --------------------------------------------------------------------------- #
 
 
-def test_column_order_has_25_entries() -> None:
+def test_column_order_has_26_entries() -> None:
     """Guard against accidental drift of the public schema width.
 
-    v1.1.0 added unoosa_designator_flag per ADR-014 (bumped from 24).
+    v1.1.0 added unoosa_designator_flag (ADR-014) and
+    object_type_celestrak (ADR-011), bumping from 24 to 26.
     """
-    assert len(CANONICAL_COLUMN_ORDER) == 25
+    assert len(CANONICAL_COLUMN_ORDER) == 26
 
 
 def test_column_order_has_no_duplicates() -> None:
@@ -125,6 +127,7 @@ def test_validate_passes_on_all_nullable_optional_fields(
         "norad_cat_id",
         "name_unoosa",
         "object_name_celestrak",
+        "object_type_celestrak",
         "state_unoosa",
         "country_celestrak",
         "launch_date_unoosa",
@@ -389,5 +392,28 @@ def test_accepts_null_designator_flag(valid_row: dict[str, Any]) -> None:
 def test_rejects_unknown_designator_flag(valid_row: dict[str, Any]) -> None:
     """Only documented literals per ADR-014 are accepted."""
     valid_row["unoosa_designator_flag"] = "deprecated_value"
+    with pytest.raises(CanonicalSchemaValidationError):
+        validate_canonical(_df_from_row(valid_row))
+
+
+# ===== object_type_celestrak column (v1.1.0, ADR-011) =====
+
+
+@pytest.mark.parametrize("code", ["PAY", "R/B", "DEB", "UNK"])
+def test_accepts_valid_object_type_codes(valid_row: dict[str, Any], code: str) -> None:
+    """All four SATCAT object type codes are accepted verbatim."""
+    valid_row["object_type_celestrak"] = code
+    validate_canonical(_df_from_row(valid_row))
+
+
+def test_accepts_null_object_type(valid_row: dict[str, Any]) -> None:
+    """Null is valid: unmatched_unoosa rows have no Celestrak side."""
+    valid_row["object_type_celestrak"] = None
+    validate_canonical(_df_from_row(valid_row))
+
+
+def test_rejects_long_form_object_type(valid_row: dict[str, Any]) -> None:
+    """Long form like 'PAYLOAD' is rejected; we store SATCAT codes."""
+    valid_row["object_type_celestrak"] = "PAYLOAD"
     with pytest.raises(CanonicalSchemaValidationError):
         validate_canonical(_df_from_row(valid_row))
