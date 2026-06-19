@@ -419,3 +419,65 @@ class TestInputValidation:
         bad = pl.DataFrame({"cospar_id": ["2024-001A"]})
         with pytest.raises(ValueError, match="missing required columns"):
             build_canonical(bad, snapshot_date=date(2026, 4, 25))
+
+
+# ===== ADR-014: unoosa_designator_flag derivation in the builder =====
+
+
+class TestUnoosaDesignatorFlag:
+    """Builder computes unoosa_designator_flag per ADR-014.
+
+    The flag is derived from the UNOOSA-side cospar_id present in the
+    matcher's output, not from any matcher-supplied column. See ADR-014.
+    """
+
+    def test_asterisk_designator_gets_asterisk_flag(self) -> None:
+        row = _matched_row_template()
+        row["cospar_id"] = "2025-313*"
+        matched = _build_matched_df([row])
+        canonical = build_canonical(matched, snapshot_date=date(2026, 5, 14))
+        assert canonical["unoosa_designator_flag"][0] == "asterisk"
+
+    def test_duplicate_designator_gets_shared_flag(self) -> None:
+        """Two rows sharing a non-asterisk cospar_id flag as 'shared'."""
+        a = _matched_row_template()
+        a["cospar_id"] = "2023-003"
+        a["name_unoosa"] = "Tianmu-1 01"
+        b = _matched_row_template()
+        b["cospar_id"] = "2023-003"
+        b["name_unoosa"] = "Tianmu-1 02"
+        matched = _build_matched_df([a, b])
+        canonical = build_canonical(matched, snapshot_date=date(2026, 5, 14))
+        flags = canonical["unoosa_designator_flag"].to_list()
+        assert flags == ["shared", "shared"]
+
+    def test_unique_normal_designator_gets_null_flag(self) -> None:
+        """Most rows are unique and not asterisk-marked: null flag."""
+        row = _matched_row_template()  # default cospar_id is "2024-001A"
+        matched = _build_matched_df([row])
+        canonical = build_canonical(matched, snapshot_date=date(2026, 5, 14))
+        assert canonical["unoosa_designator_flag"][0] is None
+
+    def test_unmatched_celestrak_row_gets_null_flag(self) -> None:
+        """No UNOOSA side means no flag, regardless of OBJECT_ID shape."""
+        matched = _build_matched_df([_unmatched_celestrak_row()])
+        canonical = build_canonical(matched, snapshot_date=date(2026, 5, 14))
+        assert canonical["unoosa_designator_flag"][0] is None
+
+    def test_asterisk_takes_precedence_over_shared(self) -> None:
+        """Asterisk + duplicated count -> asterisk wins.
+
+        The asterisk is the explicit UNOOSA marker; duplication is the
+        implicit pattern. When both apply, the explicit marker should
+        be the flag value.
+        """
+        a = _matched_row_template()
+        a["cospar_id"] = "2025-313*"
+        a["name_unoosa"] = "TriSat-1"
+        b = _matched_row_template()
+        b["cospar_id"] = "2025-313*"
+        b["name_unoosa"] = "TriSat-2"
+        matched = _build_matched_df([a, b])
+        canonical = build_canonical(matched, snapshot_date=date(2026, 5, 14))
+        flags = canonical["unoosa_designator_flag"].to_list()
+        assert flags == ["asterisk", "asterisk"]

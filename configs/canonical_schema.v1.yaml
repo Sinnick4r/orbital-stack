@@ -20,7 +20,7 @@
 # The contract test at tests/contract/test_canonical_schema_evolution.py
 # enforces this against tests/fixtures/canonical_schema_v1_manifest.yaml.
 
-schema_version: "1.0.0"
+schema_version: "1.1.0"
 schema_major_version: 1
 
 description: |
@@ -474,7 +474,38 @@ columns:
       max: 1.0
 
   # ---------------------------------------------------------------------
-  # 9. Audit
+  # 9. UNOOSA designator semantics (v1.1.0, ADR-014)
+  # ---------------------------------------------------------------------
+
+  - name: unoosa_designator_flag
+    dtype: str
+    nullable: true
+    role: canonical
+    description: |
+      Flag describing observed peculiarities of the UNOOSA
+      International Designator for this row. Added in v1.1.0 per
+      ADR-014. Values:
+        - "asterisk": designator ends with '*' (UNOOSA's explicit
+          shared-designator marker; official semantics not yet
+          documented as of 2026-06-12).
+        - "shared": designator appears in more than one UNOOSA row
+          in the snapshot, without an asterisk (UNOOSA's implicit
+          shared-designator pattern).
+        - null: any other case, including rows whose UNOOSA side
+          is absent (unmatched_celestrak).
+      Both non-null values indicate the row cannot be matched via
+      exact COSPAR against Celestrak (which never uses these
+      conventions in OBJECT_ID). See ADR-014 for the rationale and
+      the pending UNOOSA inquiry.
+    source:
+      kind: computed
+      computed_by: orbital.transform.canonical_builder
+    constraint:
+      type: literal_set
+      values: [asterisk, shared]
+
+  # ---------------------------------------------------------------------
+  # 10. Audit
   # ---------------------------------------------------------------------
 
   - name: snapshot_date

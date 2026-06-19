@@ -57,6 +57,7 @@ def _minimal_valid_row() -> dict[str, Any]:
         "source_presence": "both",
         "function_canonical": None,
         "function_canonical_confidence": None,
+        "unoosa_designator_flag": None,
         "snapshot_date": date(2026, 4, 24),
     }
 
@@ -88,9 +89,12 @@ def valid_df(valid_row: dict[str, Any]) -> pl.DataFrame:
 # --------------------------------------------------------------------------- #
 
 
-def test_column_order_has_24_entries() -> None:
-    """Guard against accidental drift of the public schema width."""
-    assert len(CANONICAL_COLUMN_ORDER) == 24
+def test_column_order_has_25_entries() -> None:
+    """Guard against accidental drift of the public schema width.
+
+    v1.1.0 added unoosa_designator_flag per ADR-014 (bumped from 24).
+    """
+    assert len(CANONICAL_COLUMN_ORDER) == 25
 
 
 def test_column_order_has_no_duplicates() -> None:
@@ -113,7 +117,9 @@ def test_validate_passes_on_valid_row(valid_df: pl.DataFrame) -> None:
     assert result.columns == list(CANONICAL_COLUMN_ORDER)
 
 
-def test_validate_passes_on_all_nullable_optional_fields(valid_row: dict[str, Any]) -> None:
+def test_validate_passes_on_all_nullable_optional_fields(
+    valid_row: dict[str, Any],
+) -> None:
     """Every nullable field should accept null simultaneously."""
     for field in (
         "norad_cat_id",
@@ -357,3 +363,31 @@ def test_accepts_unmatched_celestrak_row(valid_row: dict[str, Any]) -> None:
     valid_row["match_confidence"] = "low"
     valid_row["source_presence"] = "celestrak_only"
     validate_canonical(_df_from_row(valid_row))
+
+
+# ===== ADR-014: unoosa_designator_flag column (v1.1.0) =====
+
+
+def test_accepts_asterisk_designator_flag(valid_row: dict[str, Any]) -> None:
+    """Per ADR-014, 'asterisk' is a documented flag value."""
+    valid_row["unoosa_designator_flag"] = "asterisk"
+    validate_canonical(_df_from_row(valid_row))
+
+
+def test_accepts_shared_designator_flag(valid_row: dict[str, Any]) -> None:
+    """Per ADR-014, 'shared' is a documented flag value."""
+    valid_row["unoosa_designator_flag"] = "shared"
+    validate_canonical(_df_from_row(valid_row))
+
+
+def test_accepts_null_designator_flag(valid_row: dict[str, Any]) -> None:
+    """Per ADR-014, null is allowed for the majority of rows."""
+    valid_row["unoosa_designator_flag"] = None
+    validate_canonical(_df_from_row(valid_row))
+
+
+def test_rejects_unknown_designator_flag(valid_row: dict[str, Any]) -> None:
+    """Only documented literals per ADR-014 are accepted."""
+    valid_row["unoosa_designator_flag"] = "deprecated_value"
+    with pytest.raises(CanonicalSchemaValidationError):
+        validate_canonical(_df_from_row(valid_row))

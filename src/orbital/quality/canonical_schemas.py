@@ -43,7 +43,7 @@ __all__ = [
 # Semantic version of the canonical schema. Must match the schema_version
 # key in configs/canonical_schema.v1.yaml. Parquet files embed this value
 # in their file metadata and loaders reject major-version mismatches.
-CANONICAL_SCHEMA_VERSION: Final[str] = "1.0.0"
+CANONICAL_SCHEMA_VERSION: Final[str] = "1.1.0"
 CANONICAL_SCHEMA_MAJOR_VERSION: Final[int] = 1
 
 # COSPAR identifier pattern, duplicated from orbital.quality.schemas
@@ -58,7 +58,7 @@ _EARLIEST_LAUNCH: Final[date] = date(1957, 10, 4)
 # defensive assertion in `_check_column_order` to catch silent drift of
 # CANONICAL_COLUMN_ORDER. The number itself is part of the schema's
 # major version contract — a change here implies a major version bump.
-_EXPECTED_COLUMN_COUNT: Final[int] = 24
+_EXPECTED_COLUMN_COUNT: Final[int] = 25
 
 # Published column order per ADR-009 §6. Order is part of the contract:
 # ADR-008 classifies reordering as a breaking change. This tuple is the
@@ -88,6 +88,7 @@ CANONICAL_COLUMN_ORDER: Final[tuple[str, ...]] = (
     "source_presence",
     "function_canonical",
     "function_canonical_confidence",
+    "unoosa_designator_flag",
     "snapshot_date",
 )
 
@@ -125,6 +126,7 @@ CANONICAL_POLARS_SCHEMA: Final[dict[str, pl.DataType]] = {
     "source_presence": pl.String(),
     "function_canonical": pl.String(),
     "function_canonical_confidence": pl.Float64(),
+    "unoosa_designator_flag": pl.String(),
     "snapshot_date": pl.Date(),
 }
 
@@ -139,7 +141,14 @@ _VALID_MATCH_SOURCES: Final[tuple[str, ...]] = (
     "unmatched_celestrak",
 )
 _VALID_MATCH_CONFIDENCES: Final[tuple[str, ...]] = ("high", "medium", "low")
-_VALID_SOURCE_PRESENCES: Final[tuple[str, ...]] = ("both", "unoosa_only", "celestrak_only")
+_VALID_SOURCE_PRESENCES: Final[tuple[str, ...]] = (
+    "both",
+    "unoosa_only",
+    "celestrak_only",
+)
+
+# Per ADR-014 (v1.1.0). Either documented value or null.
+_VALID_UNOOSA_DESIGNATOR_FLAGS: Final[tuple[str, ...]] = ("asterisk", "shared")
 
 
 # --------------------------------------------------------------------------- #
@@ -298,6 +307,14 @@ class CanonicalSchema(pa.DataFrameModel):
         ge=0.0,
         le=1.0,
         description="Reserved for Track B. Null in v0.5.0.",
+    )
+    unoosa_designator_flag: str = pa.Field(
+        nullable=True,
+        isin=list(_VALID_UNOOSA_DESIGNATOR_FLAGS),
+        description=(
+            "ADR-014 flag describing UNOOSA designator peculiarities: "
+            "'asterisk', 'shared', or null."
+        ),
     )
     snapshot_date: pl.Date = pa.Field(
         nullable=False,

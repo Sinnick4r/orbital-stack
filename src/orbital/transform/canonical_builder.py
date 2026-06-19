@@ -162,6 +162,13 @@ def build_canonical(
         .alias("orbit_regime_canonical_computed"),
     )
 
+    # Compute unoosa_designator_flag per ADR-014. The flag describes
+    # the UNOOSA-side designator; rows whose UNOOSA side is absent
+    # (unmatched_celestrak) get null. The "shared" detection uses
+    # group counts on the UNOOSA-side cospar_id (the matcher's left
+    # join preserved this column where applicable). See ADR-014.
+    work = _add_unoosa_designator_flag(work)
+
     # Now project to the canonical column set with explicit dtypes.
     canonical = work.select(
         pl.col("cospar_id_resolved").alias("cospar_id").cast(pl.String()),
@@ -187,6 +194,7 @@ def build_canonical(
         pl.col("source_presence").cast(pl.String()),
         pl.lit(None, dtype=pl.String()).alias("function_canonical"),
         pl.lit(None, dtype=pl.Float64()).alias("function_canonical_confidence"),
+        pl.col("unoosa_designator_flag").cast(pl.String()),
         pl.lit(snapshot_date, dtype=pl.Date()).alias("snapshot_date"),
     )
 
@@ -249,3 +257,60 @@ def _validate_inputs(matched_df: pl.DataFrame, *, snapshot_date: date) -> None:
         missing = required - set(matched_df.columns)
         if missing:
             raise ValueError(f"matched_df missing required columns: {sorted(missing)}")
+
+
+def _add_unoosa_designator_flag(work: pl.DataFrame) -> pl.DataFrame:
+    """Add `unoosa_designator_flag` column per ADR-014.
+
+    Computes the flag from the UNOOSA-side `cospar_id` already in the
+    matcher's output:
+
+        - "asterisk" if the designator ends with '*'.
+        - "shared" if the designator (without asterisk) appears in
+          more than one UNOOSA row in this snapshot. This re-derives
+          the matcher's own routing decision but in the builder so
+          the flag is part of the canonical contract regardless of
+          how matching evolves.
+        - null otherwise, including for rows whose UNOOSA side is
+          absent (unmatched_celestrak).
+
+    The matcher already filters cospar_id to null on unmatched_celestrak
+    rows by virtue of how the diagonal concat works, so the asterisk
+    and shared checks below both produce null for those rows.
+
+    Args:
+        work: The builder's working DataFrame, after cospar_id
+            resolution but before the final select.
+
+    Returns:
+        Same DataFrame with one extra column, `unoosa_designator_flag`,
+        typed as nullable str.
+    """
+    assert isinstance(work, pl.DataFrame), f"work must be pl.DataFrame, got {type(work).__name__}"
+
+    # First compute group counts on the UNOOSA-side cospar_id. Nulls
+    # are not counted toward duplicates by Polars' group_by, which is
+    # exactly what we want.
+    duplicated_designators: list[str] = (
+        work.filter(pl.col("cospar_id").is_not_null())
+        .group_by("cospar_id")
+        .len()
+        .filter(pl.col("len") > 1)
+        .select("cospar_id")
+        .to_series()
+        .to_list()
+    )
+
+    # Build the flag column. Order of checks: asterisk first (the
+    # explicit UNOOSA marker takes precedence over the shared count),
+    # then shared, then null.
+    return work.with_columns(
+        pl.when(pl.col("cospar_id").is_null())
+        .then(pl.lit(None, dtype=pl.String()))
+        .when(pl.col("cospar_id").str.ends_with("*"))
+        .then(pl.lit("asterisk"))
+        .when(pl.col("cospar_id").is_in(duplicated_designators))
+        .then(pl.lit("shared"))
+        .otherwise(pl.lit(None, dtype=pl.String()))
+        .alias("unoosa_designator_flag")
+    )
